@@ -1,0 +1,947 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>Gully Labs — Ops Dashboard</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+:root{
+  --bg:#f2f2ef;--surface:#ffffff;--surface2:#f8f8f6;--border:#e5e5e2;
+  --text:#111111;--muted:#888;
+  --p1:#6d28d9;--p2:#7c3aed;--p3:#a78bfa;--p4:#d1d5db;
+  --red:#dc2626;--red-bg:rgba(220,38,38,0.05);
+  --yellow:#d97706;--yellow-bg:rgba(217,119,6,0.05);
+  --green:#16a34a;--blue:#2563eb;
+}
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:'Inter',system-ui,-apple-system,sans-serif;min-height:100vh}
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:#d0d0cc;border-radius:3px}
+
+/* ── STICKY HEADER ── */
+#sticky-header{position:sticky;top:0;z-index:50;background:rgba(242,242,239,0.97);backdrop-filter:blur(16px);border-bottom:1px solid var(--border)}
+#top-bar{padding:12px 24px 8px;display:flex;align-items:center;justify-content:space-between}
+.logo{font-size:14px;font-weight:800;letter-spacing:0.14em;text-transform:uppercase;color:var(--text)}
+.logo em{color:var(--p2);font-style:normal}
+.header-sub{font-size:9px;color:#bbb;letter-spacing:0.08em;text-transform:uppercase;margin-top:1px}
+.header-date{font-size:11px;color:var(--muted)}
+
+/* ── CHART ROW ── */
+#chart-row{padding:0 24px 12px;display:flex;gap:10px;overflow-x:auto}
+.cc{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:13px 16px;display:flex;align-items:center;gap:14px;min-width:186px;flex-shrink:0;box-shadow:0 1px 3px rgba(0,0,0,0.04)}
+.cc-info{flex:1;min-width:0}
+.cc-title{font-size:9px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:var(--muted);margin-bottom:7px}
+.cc-legend{display:flex;flex-direction:column;gap:3.5px}
+.cc-row{display:flex;align-items:center;gap:6px;font-size:10.5px;color:var(--text);line-height:1.2}
+.cc-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+.cc-num{margin-left:auto;font-weight:600;font-size:10.5px;color:#999;padding-left:6px}
+/* donut center overlay (HTML, not SVG — renders reliably in every browser) */
+.donut-wrap{position:relative;flex-shrink:0;line-height:0}
+.donut-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;line-height:1}
+.donut-center .dv{font-size:17px;font-weight:800;color:#111}
+.donut-center .dl{font-size:6.5px;letter-spacing:0.6px;color:#aaa;margin-top:2px}
+/* donut hover pop */
+.donut-seg{transition:stroke-width .13s ease;cursor:pointer}
+.donut-seg:hover{stroke-width:21}
+.cc-row{cursor:default}
+.flow-step{margin-right:auto;align-self:center;font-size:11px;color:var(--p2);font-weight:600;letter-spacing:0.01em}
+
+/* ── TABS ── */
+#tab-nav{padding:0 24px;display:flex;border-bottom:1px solid var(--border);overflow-x:auto}
+.tab-btn{padding:8px 18px;font-size:12px;font-weight:500;color:var(--muted);border:none;border-bottom:2px solid transparent;cursor:pointer;background:none;font-family:inherit;letter-spacing:0.03em;transition:color .1s,border-color .1s;white-space:nowrap}
+.tab-btn:hover{color:var(--text)}
+.tab-btn.active{color:var(--text);border-bottom-color:var(--p2)}
+
+/* ── MAIN ── */
+#main-content{padding:18px 24px 48px}
+.tab-pane{display:none}.tab-pane.active{display:block}
+
+/* ── CONTROLS ── */
+.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+.s-input,.s-select{background:var(--surface);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:6px 10px;font-size:12px;font-family:inherit;outline:none;box-shadow:0 1px 2px rgba(0,0,0,0.03);transition:border-color .1s}
+.s-input:focus,.s-select:focus{border-color:#a78bfa}
+.s-input{width:210px}.s-select{cursor:pointer}
+.s-select option{background:#fff}
+.row-count{font-size:11px;color:#c0c0bc}
+.add-btn{margin-left:auto;background:var(--p2);color:#fff;border:none;border-radius:6px;padding:6px 14px;font-size:12px;font-family:inherit;cursor:pointer;font-weight:500;transition:background .1s}
+.add-btn:hover{background:var(--p1)}
+
+/* ── TABLE ── */
+.tbl-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:9px;background:var(--surface);box-shadow:0 1px 4px rgba(0,0,0,0.04)}
+.dtable{width:100%;border-collapse:collapse;font-size:12.5px}
+.dtable thead th{background:#fafaf8;color:var(--muted);font-size:9.5px;font-weight:600;letter-spacing:0.09em;text-transform:uppercase;padding:10px 13px;text-align:left;border-bottom:1px solid var(--border);white-space:nowrap;position:sticky;top:0;z-index:5}
+.dtable tbody tr{border-bottom:1px solid #f0f0ee;cursor:pointer;transition:background .08s}
+.dtable tbody tr:last-child{border-bottom:none}
+.dtable tbody tr:hover{background:#f9f9f7}
+.dtable tbody tr.red-row{background:var(--red-bg)}
+.dtable tbody tr.red-row:hover{background:rgba(220,38,38,0.09)}
+.dtable tbody tr.yellow-row{background:var(--yellow-bg)}
+.dtable tbody tr.yellow-row:hover{background:rgba(217,119,6,0.09)}
+.dtable tbody td{padding:10px 13px;vertical-align:middle}
+.dtable tbody tr td:first-child{border-left:3px solid transparent}
+tr.p1 td:first-child{border-left-color:var(--p1)!important}
+tr.p2 td:first-child{border-left-color:var(--p2)!important}
+tr.p3 td:first-child{border-left-color:var(--p3)!important}
+tr.p4 td:first-child{border-left-color:#d1d5db!important}
+
+/* ── DETAIL ROW ── */
+.detail-row td{padding:0!important}
+.detail-inner{padding:14px 18px;background:#fafafa;border-top:1px solid #f0f0ee;display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:12px 20px}
+.df-label{font-size:9px;text-transform:uppercase;letter-spacing:0.09em;color:var(--muted);margin-bottom:3px}
+.df-val{font-size:12.5px;color:var(--text)}
+.detail-actions{padding:10px 18px 14px;background:#fafafa;display:flex;gap:8px}
+.btn-edit-row{padding:4px 12px;border:1px solid var(--border);border-radius:5px;font-size:11px;font-family:inherit;cursor:pointer;background:white;color:var(--text);font-weight:500;transition:all .1s}
+.btn-edit-row:hover{border-color:var(--p2);color:var(--p2)}
+.btn-del-row{padding:4px 12px;border:1px solid transparent;border-radius:5px;font-size:11px;font-family:inherit;cursor:pointer;background:none;color:var(--red);font-weight:500;transition:border-color .1s}
+.btn-del-row:hover{border-color:var(--red)}
+
+/* ── BADGES ── */
+.badge{display:inline-flex;align-items:center;padding:2px 7px;border-radius:4px;font-size:10.5px;font-weight:500;white-space:nowrap}
+.bg{background:rgba(22,163,74,0.1);color:#16a34a}
+.br{background:rgba(220,38,38,0.1);color:#dc2626}
+.by{background:rgba(217,119,6,0.1);color:#d97706}
+.bgr{background:rgba(100,116,139,0.1);color:#64748b}
+.bp{background:rgba(124,58,237,0.1);color:#7c3aed}
+.bb{background:rgba(37,99,235,0.1);color:#2563eb}
+.chip{display:inline-block;padding:1px 6px;border-radius:3px;font-size:10px;font-weight:600;letter-spacing:0.05em;text-transform:uppercase}
+.ct1{background:rgba(109,40,217,0.1);color:#6d28d9}
+.ct2{background:rgba(124,58,237,0.08);color:#7c3aed}
+.ct3{background:rgba(167,139,250,0.14);color:#7c3aed}
+.ct4{background:rgba(209,213,219,0.6);color:#9ca3af}
+.muted-td{color:var(--muted);font-size:12px}
+.mono{font-family:ui-monospace,monospace;font-size:11.5px;color:#aaa}
+.bold{font-weight:600}
+.empty{text-align:center;padding:36px;color:#ccc;font-size:12.5px}
+.ured{color:var(--red)}
+.uyellow{color:var(--yellow)}
+.udash{color:#ddd}
+
+/* ── MODAL ── */
+#modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.22);z-index:100;align-items:center;justify-content:center;backdrop-filter:blur(3px)}
+#modal-overlay.open{display:flex}
+#modal-box{background:white;border-radius:12px;padding:26px 26px 18px;width:560px;max-width:92vw;max-height:88vh;overflow-y:auto;box-shadow:0 24px 80px rgba(0,0,0,0.13);animation:mIn .14s ease}
+@keyframes mIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+.modal-title{font-size:15px;font-weight:700;margin-bottom:18px;color:var(--text)}
+.modal-grid{display:grid;grid-template-columns:1fr 1fr;gap:13px}
+.modal-grid .span2{grid-column:span 2}
+.form-label{font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:0.08em;color:var(--muted);margin-bottom:4px;display:block}
+.form-input,.form-select,.form-textarea{width:100%;border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:13px;font-family:inherit;background:white;color:var(--text);outline:none;transition:border-color .1s}
+.form-input:focus,.form-select:focus,.form-textarea:focus{border-color:#a78bfa}
+.form-textarea{resize:vertical;min-height:68px}
+.modal-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:18px;padding-top:14px;border-top:1px solid var(--border)}
+.btn-save{background:var(--p2);color:white;border:none;border-radius:6px;padding:7px 18px;font-size:13px;font-family:inherit;font-weight:500;cursor:pointer;transition:background .1s}
+.btn-save:hover{background:var(--p1)}
+.btn-cancel{background:none;color:var(--muted);border:1px solid var(--border);border-radius:6px;padding:7px 14px;font-size:13px;font-family:inherit;cursor:pointer;transition:border-color .1s}
+.btn-cancel:hover{border-color:#aaa;color:var(--text)}
+</style>
+</head>
+<body>
+
+<div id="sticky-header">
+  <div id="top-bar">
+    <div>
+      <div class="logo">Gully <em>Labs</em></div>
+      <div class="header-sub">Founders Office · Operations</div>
+    </div>
+    <div class="header-date" id="hdate"></div>
+  </div>
+  <div id="chart-row">
+    <div class="cc" id="cc-ship"></div>
+    <div class="cc" id="cc-pay"></div>
+    <div class="cc" id="cc-content"></div>
+    <div class="cc" id="cc-tier"></div>
+  </div>
+  <div id="tab-nav">
+    <button class="tab-btn active" data-tab="creators">Creators</button>
+    <button class="tab-btn" data-tab="shipments">Shipments</button>
+    <button class="tab-btn" data-tab="payments">Payments</button>
+    <button class="tab-btn" data-tab="content">Content Pipeline</button>
+  </div>
+</div>
+
+<div id="main-content">
+  <!-- CREATORS -->
+  <div class="tab-pane active" id="pane-creators">
+    <div class="controls">
+      <input class="s-input" id="cr-search" placeholder="Search creators…" oninput="renderCreators()">
+      <select class="s-select" id="cr-country" onchange="renderCreators()">
+        <option value="">All Countries</option>
+        <option>US</option><option>India</option><option>UK</option>
+        <option>UAE</option><option>Canada</option><option>Australia</option>
+      </select>
+      <select class="s-select" id="cr-tier" onchange="renderCreators()">
+        <option value="">All Tiers</option>
+        <option value="1">Tier 1 — 500K+</option>
+        <option value="2">Tier 2 — 200K–500K</option>
+        <option value="3">Tier 3 — 100K–200K</option>
+        <option value="4">Tier 4 — &lt;100K</option>
+      </select>
+      <span class="row-count" id="cr-count"></span>
+      <button class="add-btn" onclick="startFlow()">+ Add Creator</button>
+    </div>
+    <div class="tbl-wrap"><table class="dtable">
+      <thead><tr><th>Creator</th><th>Handle</th><th>Followers</th><th>Priority</th><th>Country</th><th>Model</th><th>Size</th><th>Last Contacted</th><th>Notes</th></tr></thead>
+      <tbody id="cr-tbody"></tbody>
+    </table></div>
+  </div>
+
+  <!-- SHIPMENTS -->
+  <div class="tab-pane" id="pane-shipments">
+    <div class="controls">
+      <input class="s-input" id="sh-search" placeholder="Search shipments…" oninput="renderShipments()">
+      <select class="s-select" id="sh-delivery" onchange="renderShipments()">
+        <option value="">All Delivery Status</option>
+        <option>Delivered</option><option>In Transit</option><option>Out for Delivery</option><option>Pending</option><option>Lost</option>
+      </select>
+      <select class="s-select" id="sh-dispatch" onchange="renderShipments()">
+        <option value="">All Dispatch</option>
+        <option>Yes</option><option>No</option><option>Pending</option>
+      </select>
+      <span class="row-count" id="sh-count"></span>
+      <button class="add-btn" onclick="openModal('shipments','add',null)">+ Add Shipment</button>
+    </div>
+    <div class="tbl-wrap"><table class="dtable">
+      <thead><tr><th>Creator</th><th>Model</th><th>Dispatched</th><th>Dispatch Date</th><th>Tracking No.</th><th>Tracking Shared</th><th>Delivery Status</th><th>Days Since Dispatch</th><th>Urgency</th></tr></thead>
+      <tbody id="sh-tbody"></tbody>
+    </table></div>
+  </div>
+
+  <!-- PAYMENTS -->
+  <div class="tab-pane" id="pane-payments">
+    <div class="controls">
+      <input class="s-input" id="pa-search" placeholder="Search payments…" oninput="renderPayments()">
+      <select class="s-select" id="pa-type" onchange="renderPayments()">
+        <option value="">All Types</option>
+        <option>Creator</option><option>Logistics</option><option>Agency</option>
+      </select>
+      <select class="s-select" id="pa-status" onchange="renderPayments()">
+        <option value="">All Statuses</option>
+        <option>Paid</option><option>Pending</option><option>Overdue</option>
+      </select>
+      <span class="row-count" id="pa-count"></span>
+      <button class="add-btn" onclick="openModal('payments','add',null)">+ Add Payment</button>
+    </div>
+    <div class="tbl-wrap"><table class="dtable">
+      <thead><tr><th>Recipient</th><th>Type</th><th>Amount (INR)</th><th>Status</th><th>Due Date</th><th>Urgency</th></tr></thead>
+      <tbody id="pa-tbody"></tbody>
+    </table></div>
+  </div>
+
+  <!-- CONTENT -->
+  <div class="tab-pane" id="pane-content">
+    <div class="controls">
+      <input class="s-input" id="co-search" placeholder="Search content…" oninput="renderContent()">
+      <select class="s-select" id="co-status" onchange="renderContent()">
+        <option value="">All Statuses</option>
+        <option value="posted">Posted</option>
+        <option value="approved">Approved</option>
+        <option value="received">Received</option>
+        <option value="pending">Pending</option>
+        <option value="overdue">Overdue</option>
+      </select>
+      <span class="row-count" id="co-count"></span>
+      <button class="add-btn" onclick="openModal('content','add',null)">+ Add Record</button>
+    </div>
+    <div class="tbl-wrap"><table class="dtable">
+      <thead><tr><th>Creator</th><th>Handle</th><th>Deadline</th><th>Received</th><th>Approved</th><th>Posted</th><th>Days Until Deadline</th><th>Urgency</th></tr></thead>
+      <tbody id="co-tbody"></tbody>
+    </table></div>
+  </div>
+</div>
+
+<!-- MODAL -->
+<div id="modal-overlay" onclick="closeModal()">
+  <div id="modal-box" onclick="event.stopPropagation()">
+    <div class="modal-title" id="modal-title">Add Record</div>
+    <div class="modal-grid" id="modal-grid"></div>
+    <div class="modal-actions" id="modal-actions"></div>
+  </div>
+</div>
+
+<script>
+// ── UTILS ──────────────────────────────────────────────────────────────────
+const TODAY = new Date('2026-06-05');
+function dSince(ds){if(!ds)return null;return Math.floor((TODAY-new Date(ds))/86400000)}
+function dUntil(ds){if(!ds)return null;return Math.floor((new Date(ds)-TODAY)/86400000)}
+function fDate(ds){if(!ds)return '—';return new Date(ds).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'})}
+function fINR(n){return '₹'+Number(n).toLocaleString('en-IN')}
+function fFol(n){n=Number(n);return n>=1e6?(n/1e6).toFixed(1)+'M':(n/1e3).toFixed(0)+'K'}
+function tier(f){f=Number(f);return f>=500000?1:f>=200000?2:f>=100000?3:4}
+function tierChip(t){return`<span class="chip ct${t}">${['','Tier 1','Tier 2','Tier 3','Tier 4'][t]}</span>`}
+function bdg(txt,c){return`<span class="badge ${c}">${txt}</span>`}
+function dispBdg(s){return s==='Yes'?bdg('Dispatched','bg'):s==='No'?bdg('Not Dispatched','br'):bdg('Pending','by')}
+function delBdg(s){const m={Delivered:'bg','In Transit':'bb','Out for Delivery':'bp',Pending:'bgr',Lost:'br'};return bdg(s,m[s]||'bgr')}
+function paySBdg(s){return s==='Paid'?bdg('Paid','bg'):s==='Overdue'?bdg('Overdue','br'):bdg('Pending','by')}
+function boolBdg(v){return v?bdg('Yes','bg'):bdg('No','bgr')}
+function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+
+// ── DATA ──────────────────────────────────────────────────────────────────
+let creators=[
+ {id:1, name:'Marcus Johnson',    handle:'@marcus.kicks',        followers:1420000,country:'US',     model:'Baaz',   size:'10',  lc:'2026-06-01',notes:'Top performer, GL003 drop planned'},
+ {id:2, name:'Tyler Williams',    handle:'@tyleronthewrist',     followers:870000, country:'US',     model:'Karwaan',size:'11',  lc:'2026-05-28',notes:'Negotiating exclusivity clause'},
+ {id:3, name:'Jordan Davis',      handle:'@jd.stepz',            followers:620000, country:'US',     model:'Dvaita', size:'9.5', lc:'2026-05-30',notes:'Needs size re-confirmation'},
+ {id:4, name:'Zara Mitchell',     handle:'@zaramitch',           followers:455000, country:'US',     model:'Kulfi',  size:'8',   lc:'2026-05-25',notes:'Waiting on final creative brief'},
+ {id:5, name:'Kayla Thompson',    handle:'@kaylathom',           followers:310000, country:'US',     model:'GL002',  size:'7.5', lc:'2026-05-22',notes:'Content calendar sent, awaiting confirmation'},
+ {id:6, name:'DeShawn Brown',     handle:'@deshawnbrown',        followers:1890000,country:'US',     model:'Baaz',   size:'12',  lc:'2026-06-03',notes:'Priority asset — handle with care'},
+ {id:7, name:'Aiden Clark',       handle:'@aidenclark.fit',      followers:185000, country:'US',     model:'GL003',  size:'9',   lc:'2026-05-29',notes:'First drop with Gully Labs'},
+ {id:8, name:'Madison White',     handle:'@madisonwears',        followers:88000,  country:'US',     model:'Kulfi',  size:'7',   lc:'2026-05-18',notes:'No response in 2+ weeks'},
+ {id:9, name:'Cameron Harris',    handle:'@camharris',           followers:720000, country:'US',     model:'Karwaan',size:'10.5',lc:'2026-06-02',notes:'Posted last drop, 8.4% engagement'},
+ {id:10,name:'Brandon Lee',       handle:'@brandonleestyle',     followers:255000, country:'US',     model:'Dvaita', size:'9',   lc:'2026-05-26',notes:'Requested an additional pair'},
+ {id:11,name:'Jasmine Wilson',    handle:'@jasminelooked',       followers:930000, country:'US',     model:'Baaz',   size:'8.5', lc:'2026-05-31',notes:'Brand collab overlap check needed'},
+ {id:12,name:'Noah Martinez',     handle:'@nmartzstyle',         followers:142000, country:'US',     model:'GL002',  size:'10',  lc:'2026-05-20',notes:'Delayed response to follow-up'},
+ {id:13,name:'Alexis Turner',     handle:'@alexisturnz',         followers:67000,  country:'US',     model:'Kulfi',  size:'7.5', lc:'2026-05-15',notes:'Micro-influencer, highly authentic audience'},
+ {id:14,name:'Chase Anderson',    handle:'@chaseand.co',         followers:395000, country:'US',     model:'GL003',  size:'11',  lc:'2026-06-01',notes:'Content approved, ready to post'},
+ {id:15,name:'Destiny Robinson',  handle:'@destinyinframes',     followers:2000000,country:'US',     model:'Baaz',   size:'8',   lc:'2026-06-04',notes:'Mega collab — contract signed Jun 4'},
+ {id:16,name:'Arjun Sharma',      handle:'@arjunsharma.co',      followers:1100000,country:'India',  model:'Karwaan',size:'9',   lc:'2026-06-02',notes:'Top creator in IN market, confirmed'},
+ {id:17,name:'Priya Kapoor',      handle:'@priyakapoor.style',   followers:780000, country:'India',  model:'Dvaita', size:'7',   lc:'2026-05-30',notes:'Reel campaign going live soon'},
+ {id:18,name:'Rahul Mehta',       handle:'@rahulm.fit',          followers:340000, country:'India',  model:'Baaz',   size:'10',  lc:'2026-05-27',notes:'Asked about early access to GL003'},
+ {id:19,name:'Ananya Singh',      handle:'@ananyasinghh',        followers:590000, country:'India',  model:'GL002',  size:'7.5', lc:'2026-05-28',notes:'Collab post pending approval from legal'},
+ {id:20,name:'Kabir Malhotra',    handle:'@kabirm.kicks',        followers:160000, country:'India',  model:'Kulfi',  size:'9.5', lc:'2026-05-24',notes:'Awaiting revised content brief'},
+ {id:21,name:'Divya Nair',        handle:'@divyanair.official',  followers:420000, country:'India',  model:'GL003',  size:'7',   lc:'2026-06-01',notes:'Excellent engagement rate, 9.1%'},
+ {id:22,name:'Rohan Verma',       handle:'@rohanverma.style',    followers:78000,  country:'India',  model:'Karwaan',size:'10.5',lc:'2026-05-10',notes:'No response since initial onboarding'},
+ {id:23,name:'Sneha Pillai',      handle:'@snehapillai.looks',   followers:230000, country:'India',  model:'Dvaita', size:'7',   lc:'2026-05-29',notes:'Reposted brand story last week'},
+ {id:24,name:'Aditya Kumar',      handle:'@adityakumar.co',      followers:55000,  country:'India',  model:'Baaz',   size:'9',   lc:'2026-05-12',notes:'Rising micro creator — strong niche'},
+ {id:25,name:'Ishaan Bose',       handle:'@ishaanbose',          followers:695000, country:'India',  model:'GL002',  size:'10',  lc:'2026-06-03',notes:'Confirmed for drop campaign Jun 10'},
+ {id:26,name:'Oliver Bennett',    handle:'@oliverb.kicks',       followers:480000, country:'UK',     model:'Baaz',   size:'9',   lc:'2026-05-31',notes:'UK exclusive collab lined up'},
+ {id:27,name:'Charlotte Davies',  handle:'@charlotteloooks',     followers:820000, country:'UK',     model:'Karwaan',size:'7',   lc:'2026-06-02',notes:'Photoshoot scheduled Jun 8, Shoreditch'},
+ {id:28,name:'Harry Wilson',      handle:'@harryw.fit',          followers:310000, country:'UK',     model:'GL003',  size:'10',  lc:'2026-05-28',notes:'Requested lookbook early access'},
+ {id:29,name:'Amelia Thompson',   handle:'@ameliathomp',         followers:640000, country:'UK',     model:'Dvaita', size:'7.5', lc:'2026-05-30',notes:'Posted stories, feed post still pending'},
+ {id:30,name:'George Baker',      handle:'@georgebakes',         followers:120000, country:'UK',     model:'Kulfi',  size:'11',  lc:'2026-05-22',notes:'Delivery delay impacting content timeline'},
+ {id:31,name:'Sophie Walker',     handle:'@sophiewalker.style',  followers:390000, country:'UK',     model:'GL002',  size:'7',   lc:'2026-06-01',notes:'Content approved — go-live Jun 7'},
+ {id:32,name:'Jack Robinson',     handle:'@jackrobinson.co',     followers:175000, country:'UK',     model:'Baaz',   size:'9.5', lc:'2026-05-26',notes:'Will post alongside UK drop event'},
+ {id:33,name:'Ella Martin',       handle:'@ellamartin.fit',      followers:57000,  country:'UK',     model:'Karwaan',size:'7',   lc:'2026-05-14',notes:'Micro creator, authentic streetwear audience'},
+ {id:34,name:'William Hughes',    handle:'@williamhughes',       followers:730000, country:'UK',     model:'Dvaita', size:'10',  lc:'2026-06-03',notes:'Major asset for EU launch push'},
+ {id:35,name:'Lily Anderson',     handle:'@lilyandsole',         followers:265000, country:'UK',     model:'GL002',  size:'7.5', lc:'2026-05-27',notes:'Story series ongoing — 4/6 published'},
+ {id:36,name:'Khalid Al-Rashid',  handle:'@khalid.rashid',       followers:920000, country:'UAE',    model:'Kulfi',  size:'10',  lc:'2026-06-02',notes:'Dubai market priority — VIP tier'},
+ {id:37,name:'Fatima Al-Hassan',  handle:'@fatimah.style',       followers:1250000,country:'UAE',    model:'Baaz',   size:'7',   lc:'2026-06-04',notes:'Mega creator — Ramadan campaign anchor'},
+ {id:38,name:'Omar Malik',        handle:'@omarmalik.co',        followers:380000, country:'UAE',    model:'GL003',  size:'9.5', lc:'2026-05-29',notes:'Collab post rescheduled to Jun 12'},
+ {id:39,name:'Layla Ibrahim',     handle:'@layla.ibrahim',       followers:215000, country:'UAE',    model:'Karwaan',size:'7',   lc:'2026-05-26',notes:'Awaiting Arabic-translated brief'},
+ {id:40,name:'Ahmed Al-Farsi',    handle:'@ahmedaf.kicks',       followers:145000, country:'UAE',    model:'Dvaita', size:'11',  lc:'2026-05-20',notes:'Brand ambassador discussion ongoing'},
+ {id:41,name:'Sara Al-Qassim',    handle:'@saraqassim',          followers:470000, country:'UAE',    model:'GL002',  size:'7',   lc:'2026-05-31',notes:'UGC rights secured for 6 months'},
+ {id:42,name:'Nour Al-Habsi',     handle:'@nourhabsi',           followers:88000,  country:'UAE',    model:'Kulfi',  size:'7.5', lc:'2026-05-17',notes:'Low engagement last 3 posts — review'},
+ {id:43,name:'Hamdan Al-Maktoum', handle:'@hamdanam',            followers:680000, country:'UAE',    model:'Baaz',   size:'10.5',lc:'2026-06-03',notes:'VIP seeding — coordinated personally'},
+ {id:44,name:'Liam Tremblay',     handle:'@liamtrem.style',      followers:285000, country:'Canada', model:'Karwaan',size:'10',  lc:'2026-05-28',notes:'Montreal pop-up drop campaign'},
+ {id:45,name:'Chloe Bergeron',    handle:'@chloeberg.co',        followers:510000, country:'Canada', model:'GL003',  size:'7.5', lc:'2026-06-01',notes:'Toronto launch — key visual asset'},
+ {id:46,name:'Nathan Okafor',     handle:'@nathanok.kicks',      followers:175000, country:'Canada', model:'Dvaita', size:'10',  lc:'2026-05-23',notes:'Awaiting size confirmation, 2 options sent'},
+ {id:47,name:'Emma Leblanche',    handle:'@emmaleblanche',       followers:95000,  country:'Canada', model:'Baaz',   size:'7',   lc:'2026-05-19',notes:'No response to size query email'},
+ {id:48,name:'Kai Morrison',      handle:'@kaimorrison.fit',     followers:340000, country:'Australia',model:'GL002',size:'9.5', lc:'2026-05-30',notes:'Sydney market collab — confirmed'},
+ {id:49,name:'Ruby Chen',         handle:'@rubychen.co',         followers:490000, country:'Australia',model:'Kulfi',size:'7',   lc:'2026-06-02',notes:'Confirmed posting Jun 10, Melbourne'},
+ {id:50,name:'Flynn Mitchell',    handle:'@flynnm.kicks',        followers:130000, country:'Australia',model:'Karwaan',size:'10',lc:'2026-05-25',notes:'First drop, high growth potential'},
+];
+
+// Shipments — 120 records (seeded generation)
+const MODELS=['Baaz','Karwaan','Dvaita','Kulfi','GL002','GL003'];
+function mkTrack(){const c='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let t='GL';for(let i=0;i<10;i++)t+=c[Math.floor(Math.random()*c.length)];return t}
+function dOff(n){const d=new Date(TODAY);d.setDate(d.getDate()+n);return d.toISOString().split('T')[0]}
+// Simple seeded rng
+let _s=42;function srng(){_s=(_s*1664525+1013904223)&0xffffffff;return((_s>>>0)/4294967296)}
+const wDel=['Delivered','Delivered','Delivered','Delivered','Delivered','In Transit','In Transit','In Transit','Out for Delivery','Out for Delivery','Pending','Pending','Lost'];
+let shipments=(()=>{
+  const rec=[];let sid=1;
+  creators.forEach((c,i)=>{
+    const drops=i<30?3:i<45?2:1;
+    for(let d=0;d<drops;d++){
+      const model=d===0?c.model:MODELS[Math.floor(srng()*MODELS.length)];
+      const r1=srng(),r2=srng(),r3=srng();
+      let dispatched,dispDate,trackNum,trackShared,delivStatus,daysSince;
+      if(r1<0.22){
+        dispatched='Pending';dispDate=null;trackNum='—';trackShared=false;
+        delivStatus='Pending';daysSince=r2<0.55?8+Math.floor(r3*10):2+Math.floor(r3*4);
+      } else if(r1<0.28){
+        dispatched='No';dispDate=null;trackNum='—';trackShared=false;
+        delivStatus='Pending';daysSince=null;
+      } else {
+        dispatched='Yes';
+        const ago=1+Math.floor(r2*24);
+        dispDate=dOff(-ago);trackNum=mkTrack();
+        trackShared=r3>0.18;delivStatus=wDel[Math.floor(srng()*wDel.length)];daysSince=ago;
+      }
+      rec.push({id:sid++,creatorName:c.name,shoeModel:model,size:c.size,
+        dispatched,dispDate,trackNum,trackShared,delivStatus,daysSince});
+    }
+  });
+  return rec.slice(0,120);
+})();
+
+let payments=[
+ {id:1, name:'Marcus Johnson',    type:'Creator',  amount:9500,  status:'Paid',    due:'2026-05-01'},
+ {id:2, name:'Tyler Williams',    type:'Creator',  amount:8800,  status:'Paid',    due:'2026-05-05'},
+ {id:3, name:'Jordan Davis',      type:'Creator',  amount:8200,  status:'Pending', due:'2026-06-10'},
+ {id:4, name:'Zara Mitchell',     type:'Creator',  amount:7900,  status:'Pending', due:'2026-06-12'},
+ {id:5, name:'Kayla Thompson',    type:'Creator',  amount:7700,  status:'Overdue', due:'2026-05-20'},
+ {id:6, name:'DeShawn Brown',     type:'Creator',  amount:10500, status:'Paid',    due:'2026-04-28'},
+ {id:7, name:'Aiden Clark',       type:'Creator',  amount:7500,  status:'Pending', due:'2026-06-15'},
+ {id:8, name:'Madison White',     type:'Creator',  amount:7485,  status:'Overdue', due:'2026-05-15'},
+ {id:9, name:'Cameron Harris',    type:'Creator',  amount:9200,  status:'Paid',    due:'2026-05-10'},
+ {id:10,name:'Brandon Lee',       type:'Creator',  amount:8000,  status:'Pending', due:'2026-06-08'},
+ {id:11,name:'Jasmine Wilson',    type:'Creator',  amount:9400,  status:'Paid',    due:'2026-05-02'},
+ {id:12,name:'Noah Martinez',     type:'Creator',  amount:7600,  status:'Overdue', due:'2026-05-18'},
+ {id:13,name:'Alexis Turner',     type:'Creator',  amount:7485,  status:'Overdue', due:'2026-05-22'},
+ {id:14,name:'Chase Anderson',    type:'Creator',  amount:8500,  status:'Paid',    due:'2026-05-07'},
+ {id:15,name:'Destiny Robinson',  type:'Creator',  amount:10500, status:'Paid',    due:'2026-04-25'},
+ {id:16,name:'Arjun Sharma',      type:'Creator',  amount:9800,  status:'Paid',    due:'2026-05-01'},
+ {id:17,name:'Priya Kapoor',      type:'Creator',  amount:9100,  status:'Paid',    due:'2026-05-03'},
+ {id:18,name:'Rahul Mehta',       type:'Creator',  amount:8300,  status:'Pending', due:'2026-06-11'},
+ {id:19,name:'Ananya Singh',      type:'Creator',  amount:8700,  status:'Paid',    due:'2026-05-08'},
+ {id:20,name:'Kabir Malhotra',    type:'Creator',  amount:7700,  status:'Overdue', due:'2026-05-24'},
+ {id:21,name:'Divya Nair',        type:'Creator',  amount:8400,  status:'Paid',    due:'2026-05-06'},
+ {id:22,name:'Rohan Verma',       type:'Creator',  amount:7485,  status:'Overdue', due:'2026-05-16'},
+ {id:23,name:'Sneha Pillai',      type:'Creator',  amount:7900,  status:'Pending', due:'2026-06-14'},
+ {id:24,name:'Aditya Kumar',      type:'Creator',  amount:7485,  status:'Overdue', due:'2026-05-19'},
+ {id:25,name:'Ishaan Bose',       type:'Creator',  amount:9000,  status:'Paid',    due:'2026-05-04'},
+ {id:26,name:'Oliver Bennett',    type:'Creator',  amount:8600,  status:'Paid',    due:'2026-05-09'},
+ {id:27,name:'Charlotte Davies',  type:'Creator',  amount:9300,  status:'Paid',    due:'2026-05-02'},
+ {id:28,name:'Harry Wilson',      type:'Creator',  amount:8200,  status:'Pending', due:'2026-06-09'},
+ {id:29,name:'Amelia Thompson',   type:'Creator',  amount:8800,  status:'Paid',    due:'2026-05-05'},
+ {id:30,name:'George Baker',      type:'Creator',  amount:7600,  status:'Overdue', due:'2026-05-21'},
+ {id:31,name:'Sophie Walker',     type:'Creator',  amount:8100,  status:'Paid',    due:'2026-05-07'},
+ {id:32,name:'Jack Robinson',     type:'Creator',  amount:7700,  status:'Pending', due:'2026-06-13'},
+ {id:33,name:'Ella Martin',       type:'Creator',  amount:7485,  status:'Overdue', due:'2026-05-17'},
+ {id:34,name:'William Hughes',    type:'Creator',  amount:9600,  status:'Paid',    due:'2026-05-03'},
+ {id:35,name:'Lily Anderson',     type:'Creator',  amount:8000,  status:'Paid',    due:'2026-05-06'},
+ {id:36,name:'Khalid Al-Rashid',  type:'Creator',  amount:9400,  status:'Paid',    due:'2026-05-01'},
+ {id:37,name:'Fatima Al-Hassan',  type:'Creator',  amount:10200, status:'Paid',    due:'2026-04-30'},
+ {id:38,name:'Omar Malik',        type:'Creator',  amount:8300,  status:'Pending', due:'2026-06-10'},
+ {id:39,name:'Layla Ibrahim',     type:'Creator',  amount:7800,  status:'Overdue', due:'2026-05-23'},
+ {id:40,name:'Ahmed Al-Farsi',    type:'Creator',  amount:7600,  status:'Pending', due:'2026-06-16'},
+ {id:41,name:'Sara Al-Qassim',    type:'Creator',  amount:8500,  status:'Paid',    due:'2026-05-08'},
+ {id:42,name:'Nour Al-Habsi',     type:'Creator',  amount:7485,  status:'Overdue', due:'2026-05-20'},
+ {id:43,name:'Hamdan Al-Maktoum', type:'Creator',  amount:9700,  status:'Paid',    due:'2026-05-04'},
+ {id:44,name:'Liam Tremblay',     type:'Creator',  amount:8100,  status:'Paid',    due:'2026-05-09'},
+ {id:45,name:'Chloe Bergeron',    type:'Creator',  amount:8900,  status:'Paid',    due:'2026-05-05'},
+ {id:46,name:'Nathan Okafor',     type:'Creator',  amount:7600,  status:'Pending', due:'2026-06-12'},
+ {id:47,name:'Emma Leblanche',    type:'Creator',  amount:7485,  status:'Overdue', due:'2026-05-25'},
+ {id:48,name:'Kai Morrison',      type:'Creator',  amount:8200,  status:'Paid',    due:'2026-05-07'},
+ {id:49,name:'Ruby Chen',         type:'Creator',  amount:8700,  status:'Paid',    due:'2026-05-03'},
+ {id:50,name:'Flynn Mitchell',    type:'Creator',  amount:7700,  status:'Pending', due:'2026-06-11'},
+ {id:51,name:'DHL Express India', type:'Logistics',amount:42000, status:'Paid',    due:'2026-05-15'},
+ {id:52,name:'FedEx International',type:'Logistics',amount:58000,status:'Paid',    due:'2026-05-10'},
+ {id:53,name:'Aramex Middle East',type:'Logistics',amount:35500, status:'Pending', due:'2026-06-08'},
+ {id:54,name:'Royal Mail UK',     type:'Logistics',amount:28000, status:'Overdue', due:'2026-05-28'},
+ {id:55,name:'Canada Post',       type:'Logistics',amount:21000, status:'Pending', due:'2026-06-15'},
+ {id:56,name:'Australia Post',    type:'Logistics',amount:18500, status:'Paid',    due:'2026-05-20'},
+ {id:57,name:'BlueDart India',    type:'Logistics',amount:31000, status:'Overdue', due:'2026-05-22'},
+ {id:58,name:'UPS Americas',      type:'Logistics',amount:47500, status:'Paid',    due:'2026-05-12'},
+ {id:59,name:'Knotted Studio',    type:'Agency',   amount:125000,status:'Paid',    due:'2026-05-01'},
+ {id:60,name:'Burn Rate Mgmt',    type:'Agency',   amount:95000, status:'Pending', due:'2026-06-10'},
+ {id:61,name:'The Collab House',  type:'Agency',   amount:78000, status:'Overdue', due:'2026-05-18'},
+ {id:62,name:'Outpost Talent',    type:'Agency',   amount:110000,status:'Paid',    due:'2026-04-28'},
+ {id:63,name:'Niche Mgmt',        type:'Agency',   amount:62000, status:'Pending', due:'2026-06-14'},
+ {id:64,name:'Verse Creative',    type:'Agency',   amount:88000, status:'Paid',    due:'2026-05-06'},
+ {id:65,name:'FaceCard Agency',   type:'Agency',   amount:105000,status:'Overdue', due:'2026-05-24'},
+];
+
+let content=[
+ {id:1, name:'Marcus Johnson',    handle:'@marcus.kicks',        dl:'2026-06-08',recv:true, appr:true, post:true, lr:'2026-06-01'},
+ {id:2, name:'Tyler Williams',    handle:'@tyleronthewrist',     dl:'2026-06-10',recv:true, appr:true, post:false,lr:'2026-05-28'},
+ {id:3, name:'Jordan Davis',      handle:'@jd.stepz',            dl:'2026-06-06',recv:true, appr:false,post:false,lr:'2026-05-30'},
+ {id:4, name:'Zara Mitchell',     handle:'@zaramitch',           dl:'2026-06-12',recv:false,appr:false,post:false,lr:'2026-05-25'},
+ {id:5, name:'Kayla Thompson',    handle:'@kaylathom',           dl:'2026-06-07',recv:false,appr:false,post:false,lr:'2026-05-22'},
+ {id:6, name:'DeShawn Brown',     handle:'@deshawnbrown',        dl:'2026-06-08',recv:true, appr:true, post:true, lr:'2026-06-03'},
+ {id:7, name:'Aiden Clark',       handle:'@aidenclark.fit',      dl:'2026-06-15',recv:false,appr:false,post:false,lr:'2026-05-29'},
+ {id:8, name:'Madison White',     handle:'@madisonwears',        dl:'2026-06-03',recv:false,appr:false,post:false,lr:'2026-05-18'},
+ {id:9, name:'Cameron Harris',    handle:'@camharris',           dl:'2026-06-09',recv:true, appr:true, post:true, lr:'2026-06-02'},
+ {id:10,name:'Brandon Lee',       handle:'@brandonleestyle',     dl:'2026-06-11',recv:true, appr:false,post:false,lr:'2026-05-26'},
+ {id:11,name:'Jasmine Wilson',    handle:'@jasminelooked',       dl:'2026-06-07',recv:true, appr:true, post:true, lr:'2026-05-31'},
+ {id:12,name:'Noah Martinez',     handle:'@nmartzstyle',         dl:'2026-06-08',recv:false,appr:false,post:false,lr:'2026-05-20'},
+ {id:13,name:'Alexis Turner',     handle:'@alexisturnz',         dl:'2026-06-04',recv:false,appr:false,post:false,lr:'2026-05-15'},
+ {id:14,name:'Chase Anderson',    handle:'@chaseand.co',         dl:'2026-06-10',recv:true, appr:true, post:false,lr:'2026-06-01'},
+ {id:15,name:'Destiny Robinson',  handle:'@destinyinframes',     dl:'2026-06-06',recv:true, appr:true, post:true, lr:'2026-06-04'},
+ {id:16,name:'Arjun Sharma',      handle:'@arjunsharma.co',      dl:'2026-06-09',recv:true, appr:true, post:true, lr:'2026-06-02'},
+ {id:17,name:'Priya Kapoor',      handle:'@priyakapoor.style',   dl:'2026-06-07',recv:true, appr:true, post:false,lr:'2026-05-30'},
+ {id:18,name:'Rahul Mehta',       handle:'@rahulm.fit',          dl:'2026-06-13',recv:false,appr:false,post:false,lr:'2026-05-27'},
+ {id:19,name:'Ananya Singh',      handle:'@ananyasinghh',        dl:'2026-06-08',recv:true, appr:false,post:false,lr:'2026-05-28'},
+ {id:20,name:'Kabir Malhotra',    handle:'@kabirm.kicks',        dl:'2026-06-11',recv:false,appr:false,post:false,lr:'2026-05-24'},
+ {id:21,name:'Divya Nair',        handle:'@divyanair.official',  dl:'2026-06-09',recv:true, appr:true, post:true, lr:'2026-06-01'},
+ {id:22,name:'Rohan Verma',       handle:'@rohanverma.style',    dl:'2026-06-06',recv:false,appr:false,post:false,lr:'2026-05-10'},
+ {id:23,name:'Sneha Pillai',      handle:'@snehapillai.looks',   dl:'2026-06-12',recv:true, appr:false,post:false,lr:'2026-05-29'},
+ {id:24,name:'Aditya Kumar',      handle:'@adityakumar.co',      dl:'2026-06-04',recv:false,appr:false,post:false,lr:'2026-05-12'},
+ {id:25,name:'Ishaan Bose',       handle:'@ishaanbose',          dl:'2026-06-10',recv:true, appr:true, post:true, lr:'2026-06-03'},
+ {id:26,name:'Oliver Bennett',    handle:'@oliverb.kicks',       dl:'2026-06-11',recv:true, appr:false,post:false,lr:'2026-05-31'},
+ {id:27,name:'Charlotte Davies',  handle:'@charlotteloooks',     dl:'2026-06-08',recv:true, appr:true, post:false,lr:'2026-06-02'},
+ {id:28,name:'Harry Wilson',      handle:'@harryw.fit',          dl:'2026-06-13',recv:false,appr:false,post:false,lr:'2026-05-28'},
+ {id:29,name:'Amelia Thompson',   handle:'@ameliathomp',         dl:'2026-06-09',recv:true, appr:true, post:false,lr:'2026-05-30'},
+ {id:30,name:'George Baker',      handle:'@georgebakes',         dl:'2026-06-07',recv:false,appr:false,post:false,lr:'2026-05-22'},
+ {id:31,name:'Sophie Walker',     handle:'@sophiewalker.style',  dl:'2026-06-07',recv:true, appr:true, post:false,lr:'2026-06-01'},
+ {id:32,name:'Jack Robinson',     handle:'@jackrobinson.co',     dl:'2026-06-14',recv:false,appr:false,post:false,lr:'2026-05-26'},
+ {id:33,name:'Ella Martin',       handle:'@ellamartin.fit',      dl:'2026-06-05',recv:false,appr:false,post:false,lr:'2026-05-14'},
+ {id:34,name:'William Hughes',    handle:'@williamhughes',       dl:'2026-06-10',recv:true, appr:true, post:true, lr:'2026-06-03'},
+ {id:35,name:'Lily Anderson',     handle:'@lilyandsole',         dl:'2026-06-12',recv:true, appr:false,post:false,lr:'2026-05-27'},
+ {id:36,name:'Khalid Al-Rashid',  handle:'@khalid.rashid',       dl:'2026-06-09',recv:true, appr:true, post:true, lr:'2026-06-02'},
+ {id:37,name:'Fatima Al-Hassan',  handle:'@fatimah.style',       dl:'2026-06-08',recv:true, appr:true, post:true, lr:'2026-06-04'},
+ {id:38,name:'Omar Malik',        handle:'@omarmalik.co',        dl:'2026-06-11',recv:true, appr:false,post:false,lr:'2026-05-29'},
+ {id:39,name:'Layla Ibrahim',     handle:'@layla.ibrahim',       dl:'2026-06-13',recv:false,appr:false,post:false,lr:'2026-05-26'},
+ {id:40,name:'Ahmed Al-Farsi',    handle:'@ahmedaf.kicks',       dl:'2026-06-06',recv:false,appr:false,post:false,lr:'2026-05-20'},
+ {id:41,name:'Sara Al-Qassim',    handle:'@saraqassim',          dl:'2026-06-10',recv:true, appr:true, post:false,lr:'2026-05-31'},
+ {id:42,name:'Nour Al-Habsi',     handle:'@nourhabsi',           dl:'2026-06-08',recv:false,appr:false,post:false,lr:'2026-05-17'},
+ {id:43,name:'Hamdan Al-Maktoum', handle:'@hamdanam',            dl:'2026-06-09',recv:true, appr:true, post:true, lr:'2026-06-03'},
+ {id:44,name:'Liam Tremblay',     handle:'@liamtrem.style',      dl:'2026-06-12',recv:true, appr:false,post:false,lr:'2026-05-28'},
+ {id:45,name:'Chloe Bergeron',    handle:'@chloeberg.co',        dl:'2026-06-10',recv:true, appr:true, post:false,lr:'2026-06-01'},
+ {id:46,name:'Nathan Okafor',     handle:'@nathanok.kicks',      dl:'2026-06-14',recv:false,appr:false,post:false,lr:'2026-05-23'},
+ {id:47,name:'Emma Leblanche',    handle:'@emmaleblanche',       dl:'2026-06-07',recv:false,appr:false,post:false,lr:'2026-05-19'},
+ {id:48,name:'Kai Morrison',      handle:'@kaimorrison.fit',     dl:'2026-06-11',recv:true, appr:false,post:false,lr:'2026-05-30'},
+ {id:49,name:'Ruby Chen',         handle:'@rubychen.co',         dl:'2026-06-10',recv:true, appr:true, post:false,lr:'2026-06-02'},
+ {id:50,name:'Flynn Mitchell',    handle:'@flynnm.kicks',        dl:'2026-06-13',recv:false,appr:false,post:false,lr:'2026-05-25'},
+];
+
+// ── DONUT CHART ───────────────────────────────────────────────────────────
+function donut(segs, uid, sz=82, sw=15){
+  const cx=sz/2,cy=sz/2,r=(sz-sw)/2;
+  const total=segs.reduce((s,x)=>s+x.v,0);
+  const center=`<div class="donut-center" id="${uid}-c"><span class="dv" id="${uid}-v">${total}</span><span class="dl" id="${uid}-l">TOTAL</span></div>`;
+  if(!total) return `<div class="donut-wrap" style="width:${sz}px;height:${sz}px"><svg id="${uid}" data-total="0" width="${sz}" height="${sz}" viewBox="0 0 ${sz} ${sz}" style="overflow:visible"><circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#e8e8e4" stroke-width="${sw}"/></svg>${center}</div>`;
+  let paths='',angle=-Math.PI/2;
+  const nAct=segs.filter(s=>s.v>0).length;
+  const gap=nAct>1?0.06:0;
+  segs.forEach(seg=>{
+    if(!seg.v)return;
+    const sweep=(seg.v/total)*Math.PI*2;
+    const a1=angle+gap/2,a2=angle+sweep-gap/2;
+    if(a2<=a1){angle+=sweep;return}
+    const x1=cx+r*Math.cos(a1),y1=cy+r*Math.sin(a1);
+    const x2=cx+r*Math.cos(a2),y2=cy+r*Math.sin(a2);
+    const large=(a2-a1)>Math.PI?1:0;
+    const lbl=(seg.sl||seg.l);
+    paths+=`<path class="donut-seg" d="M${x1.toFixed(2)} ${y1.toFixed(2)} A${r} ${r} 0 ${large} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}" fill="none" stroke="${seg.c}" stroke-width="${sw}" stroke-linecap="butt" onmouseover="segHover('${uid}','${lbl}',${seg.v},'${seg.c}')" onmouseout="segOut('${uid}')"/>`;
+    angle+=sweep;
+  });
+  return `<div class="donut-wrap" style="width:${sz}px;height:${sz}px"><svg id="${uid}" data-total="${total}" width="${sz}" height="${sz}" viewBox="0 0 ${sz} ${sz}" style="overflow:visible">${paths}</svg>${center}</div>`;
+}
+
+function segHover(uid,label,val,color){
+  const v=document.getElementById(uid+'-v'),l=document.getElementById(uid+'-l');
+  if(v){v.textContent=val;v.style.color=color}
+  if(l){l.textContent=String(label).toUpperCase()}
+}
+function segOut(uid){
+  const svg=document.getElementById(uid),v=document.getElementById(uid+'-v'),l=document.getElementById(uid+'-l');
+  if(v){v.textContent=svg?svg.dataset.total:'';v.style.color='#111'}
+  if(l){l.textContent='TOTAL'}
+}
+
+function chartCard(id, title, segs){
+  const legend=segs.map(s=>`<div class="cc-row" onmouseover="segHover('${id}','${s.sl||s.l}',${s.v},'${s.c}')" onmouseout="segOut('${id}')"><span class="cc-dot" style="background:${s.c}"></span><span>${s.l}</span><span class="cc-num">${s.v}</span></div>`).join('');
+  document.getElementById(id).innerHTML=`${donut(segs,id)}<div class="cc-info"><div class="cc-title">${title}</div><div class="cc-legend">${legend}</div></div>`;
+}
+
+function updateCharts(){
+  // Shipments
+  const shDis=shipments.filter(s=>s.dispatched==='Yes').length;
+  const shPen=shipments.filter(s=>s.dispatched==='Pending').length;
+  const shNo=shipments.filter(s=>s.dispatched==='No').length;
+  chartCard('cc-ship','Shipments',[
+    {l:'Dispatched',v:shDis,c:'#16a34a'},
+    {l:'Pending',v:shPen,c:'#d97706'},
+    {l:'Not Sent',v:shNo,c:'#dc2626'},
+  ]);
+  // Payments
+  const pPaid=payments.filter(p=>p.status==='Paid').length;
+  const pPend=payments.filter(p=>p.status==='Pending').length;
+  const pOver=payments.filter(p=>p.status==='Overdue').length;
+  chartCard('cc-pay','Payments',[
+    {l:'Paid',v:pPaid,c:'#16a34a'},
+    {l:'Pending',v:pPend,c:'#d97706'},
+    {l:'Overdue',v:pOver,c:'#dc2626'},
+  ]);
+  // Content
+  const cPost=content.filter(c=>c.post).length;
+  const cAppr=content.filter(c=>!c.post&&c.appr).length;
+  const cRecv=content.filter(c=>!c.post&&!c.appr&&c.recv).length;
+  const cPend=content.filter(c=>!c.post&&!c.appr&&!c.recv).length;
+  chartCard('cc-content','Content',[
+    {l:'Posted',v:cPost,c:'#16a34a'},
+    {l:'Approved',v:cAppr,c:'#2563eb'},
+    {l:'Received',v:cRecv,c:'#7c3aed'},
+    {l:'Pending',v:cPend,c:'#d1d5db'},
+  ]);
+  // Creators by tier
+  const t1=creators.filter(c=>tier(c.followers)===1).length;
+  const t2=creators.filter(c=>tier(c.followers)===2).length;
+  const t3=creators.filter(c=>tier(c.followers)===3).length;
+  const t4=creators.filter(c=>tier(c.followers)===4).length;
+  chartCard('cc-tier','Creators by Tier',[
+    {l:'Tier 1 · 500K+',v:t1,c:'#6d28d9',sl:'Tier 1'},
+    {l:'Tier 2 · 200K+',v:t2,c:'#8b5cf6',sl:'Tier 2'},
+    {l:'Tier 3 · 100K+',v:t3,c:'#a78bfa',sl:'Tier 3'},
+    {l:'Tier 4 · &lt;100K',v:t4,c:'#d1d5db',sl:'Tier 4'},
+  ]);
+  // Date
+  document.getElementById('hdate').textContent=new Date(TODAY).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+}
+
+// ── TABS ──────────────────────────────────────────────────────────────────
+document.querySelectorAll('.tab-btn').forEach(b=>{
+  b.addEventListener('click',()=>{
+    document.querySelectorAll('.tab-btn').forEach(x=>x.classList.remove('active'));
+    document.querySelectorAll('.tab-pane').forEach(x=>x.classList.remove('active'));
+    b.classList.add('active');
+    document.getElementById('pane-'+b.dataset.tab).classList.add('active');
+  });
+});
+
+// ── DETAIL TOGGLE ─────────────────────────────────────────────────────────
+function toggleDetail(id){
+  const el=document.getElementById('d-'+id);
+  if(!el)return;
+  el.style.display=(el.style.display==='none'||!el.style.display)?'table-row':'none';
+}
+
+// ── RENDER CREATORS ───────────────────────────────────────────────────────
+function renderCreators(){
+  const q=document.getElementById('cr-search').value.toLowerCase();
+  const co=document.getElementById('cr-country').value;
+  const ti=document.getElementById('cr-tier').value;
+  const list=creators.filter(c=>{
+    if(q&&![c.name,c.handle,c.country,c.model].some(v=>v.toLowerCase().includes(q)))return false;
+    if(co&&c.country!==co)return false;
+    if(ti&&tier(c.followers)!==parseInt(ti))return false;
+    return true;
+  });
+  document.getElementById('cr-count').textContent=list.length+' creator'+(list.length!==1?'s':'');
+  if(!list.length){document.getElementById('cr-tbody').innerHTML=`<tr><td colspan="9"><div class="empty">No creators match</div></td></tr>`;return}
+  document.getElementById('cr-tbody').innerHTML=list.map(c=>{
+    const t=tier(c.followers),nr=dSince(c.lc)>=5;
+    return`<tr class="${nr?'yellow-row':''} p${t}" onclick="toggleDetail('c${c.id}')">
+      <td class="bold">${esc(c.name)}</td>
+      <td class="muted-td">${esc(c.handle)}</td>
+      <td>${fFol(c.followers)}</td>
+      <td>${tierChip(t)}</td>
+      <td>${esc(c.country)}</td>
+      <td class="bold">${esc(c.model)}</td>
+      <td>${esc(c.size)}</td>
+      <td class="muted-td">${fDate(c.lc)}</td>
+      <td class="muted-td" style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${nr?'<span class="uyellow">⚠ </span>':''}${esc(c.notes)}</td>
+    </tr>
+    <tr id="d-c${c.id}" style="display:none" class="detail-row"><td colspan="9">
+      <div class="detail-inner">
+        <div><div class="df-label">Full Name</div><div class="df-val">${esc(c.name)}</div></div>
+        <div><div class="df-label">Instagram</div><div class="df-val">${esc(c.handle)}</div></div>
+        <div><div class="df-label">Followers</div><div class="df-val">${Number(c.followers).toLocaleString('en-IN')}</div></div>
+        <div><div class="df-label">Priority</div><div class="df-val">${tierChip(t)}</div></div>
+        <div><div class="df-label">Country</div><div class="df-val">${esc(c.country)}</div></div>
+        <div><div class="df-label">Model Assigned</div><div class="df-val bold">${esc(c.model)}</div></div>
+        <div><div class="df-label">Shoe Size</div><div class="df-val">${esc(c.size)}</div></div>
+        <div><div class="df-label">Last Contacted</div><div class="df-val">${fDate(c.lc)} <span class="muted-td">(${dSince(c.lc)}d ago)</span></div></div>
+        <div style="grid-column:span 2"><div class="df-label">Notes</div><div class="df-val">${esc(c.notes)}</div></div>
+      </div>
+      <div class="detail-actions">
+        <button class="btn-edit-row" onclick="event.stopPropagation();openModal('creators','edit',${c.id})">Edit</button>
+        <button class="btn-del-row" onclick="event.stopPropagation();deleteRecord('creators',${c.id})">Delete</button>
+      </div>
+    </td></tr>`;
+  }).join('');
+}
+
+// ── RENDER SHIPMENTS ──────────────────────────────────────────────────────
+function renderShipments(){
+  const q=document.getElementById('sh-search').value.toLowerCase();
+  const del=document.getElementById('sh-delivery').value;
+  const dis=document.getElementById('sh-dispatch').value;
+  const list=shipments.filter(s=>{
+    if(q&&![s.creatorName,s.shoeModel,s.trackNum].some(v=>String(v).toLowerCase().includes(q)))return false;
+    if(del&&s.delivStatus!==del)return false;
+    if(dis&&s.dispatched!==dis)return false;
+    return true;
+  });
+  document.getElementById('sh-count').textContent=list.length+' shipment'+(list.length!==1?'s':'');
+  if(!list.length){document.getElementById('sh-tbody').innerHTML=`<tr><td colspan="9"><div class="empty">No shipments match</div></td></tr>`;return}
+  document.getElementById('sh-tbody').innerHTML=list.map(s=>{
+    const computedDays=s.dispDate?dSince(s.dispDate):s.daysSince;
+    const urg=(s.dispatched==='Pending'&&(computedDays||0)>7)||s.delivStatus==='Lost';
+    return`<tr class="${urg?'red-row':''}" onclick="toggleDetail('s${s.id}')">
+      <td class="bold">${esc(s.creatorName)}</td>
+      <td>${esc(s.shoeModel)}</td>
+      <td>${dispBdg(s.dispatched)}</td>
+      <td class="muted-td">${s.dispDate?fDate(s.dispDate):'—'}</td>
+      <td class="mono">${esc(s.trackNum)}</td>
+      <td>${boolBdg(s.trackShared)}</td>
+      <td>${delBdg(s.delivStatus)}</td>
+      <td>${computedDays!==null?computedDays+'d':'—'}</td>
+      <td>${urg?'<span class="ured">●</span>':'<span class="udash">—</span>'}</td>
+    </tr>
+    <tr id="d-s${s.id}" style="display:none" class="detail-row"><td colspan="9">
+      <div class="detail-inner">
+        <div><div class="df-label">Creator</div><div class="df-val bold">${esc(s.creatorName)}</div></div>
+        <div><div class="df-label">Shoe Model</div><div class="df-val">${esc(s.shoeModel)}</div></div>
+        <div><div class="df-label">Size</div><div class="df-val">${esc(s.size)}</div></div>
+        <div><div class="df-label">Dispatch Status</div><div class="df-val">${dispBdg(s.dispatched)}</div></div>
+        <div><div class="df-label">Dispatch Date</div><div class="df-val">${s.dispDate?fDate(s.dispDate):'—'}</div></div>
+        <div><div class="df-label">Tracking Number</div><div class="df-val mono">${esc(s.trackNum)}</div></div>
+        <div><div class="df-label">Tracking Shared</div><div class="df-val">${boolBdg(s.trackShared)}</div></div>
+        <div><div class="df-label">Delivery Status</div><div class="df-val">${delBdg(s.delivStatus)}</div></div>
+        <div><div class="df-label">Days Since Dispatch</div><div class="df-val">${computedDays!==null?computedDays+' days':'—'}</div></div>
+      </div>
+      <div class="detail-actions">
+        <button class="btn-edit-row" onclick="event.stopPropagation();openModal('shipments','edit',${s.id})">Edit</button>
+        <button class="btn-del-row" onclick="event.stopPropagation();deleteRecord('shipments',${s.id})">Delete</button>
+      </div>
+    </td></tr>`;
+  }).join('');
+}
+
+// ── RENDER PAYMENTS ───────────────────────────────────────────────────────
+function renderPayments(){
+  const q=document.getElementById('pa-search').value.toLowerCase();
+  const ty=document.getElementById('pa-type').value;
+  const st=document.getElementById('pa-status').value;
+  const list=payments.filter(p=>{
+    if(q&&!p.name.toLowerCase().includes(q))return false;
+    if(ty&&p.type!==ty)return false;
+    if(st&&p.status!==st)return false;
+    return true;
+  });
+  document.getElementById('pa-count').textContent=list.length+' record'+(list.length!==1?'s':'');
+  if(!list.length){document.getElementById('pa-tbody').innerHTML=`<tr><td colspan="6"><div class="empty">No payments match</div></td></tr>`;return}
+  const tMap={Creator:'bp',Logistics:'bb',Agency:'by'};
+  document.getElementById('pa-tbody').innerHTML=list.map(p=>{
+    const ov=p.status==='Overdue';
+    return`<tr class="${ov?'red-row':''}" onclick="toggleDetail('p${p.id}')">
+      <td class="bold">${esc(p.name)}</td>
+      <td>${bdg(p.type,tMap[p.type]||'bgr')}</td>
+      <td class="bold">${fINR(p.amount)}</td>
+      <td>${paySBdg(p.status)}</td>
+      <td class="muted-td">${fDate(p.due)}</td>
+      <td>${ov?'<span class="ured">●</span>':'<span class="udash">—</span>'}</td>
+    </tr>
+    <tr id="d-p${p.id}" style="display:none" class="detail-row"><td colspan="6">
+      <div class="detail-inner">
+        <div><div class="df-label">Recipient</div><div class="df-val bold">${esc(p.name)}</div></div>
+        <div><div class="df-label">Type</div><div class="df-val">${bdg(p.type,tMap[p.type]||'bgr')}</div></div>
+        <div><div class="df-label">Amount</div><div class="df-val bold">${fINR(p.amount)}</div></div>
+        <div><div class="df-label">Status</div><div class="df-val">${paySBdg(p.status)}</div></div>
+        <div><div class="df-label">Due Date</div><div class="df-val">${fDate(p.due)}</div></div>
+        <div><div class="df-label">${ov?'Days Overdue':'Days Until Due'}</div><div class="df-val">${Math.abs(dUntil(p.due)||0)} days${ov?' overdue':''}</div></div>
+      </div>
+      <div class="detail-actions">
+        <button class="btn-edit-row" onclick="event.stopPropagation();openModal('payments','edit',${p.id})">Edit</button>
+        <button class="btn-del-row" onclick="event.stopPropagation();deleteRecord('payments',${p.id})">Delete</button>
+      </div>
+    </td></tr>`;
+  }).join('');
+}
+
+// ── RENDER CONTENT ────────────────────────────────────────────────────────
+function cStatus(c){if(c.post)return'posted';if(c.appr)return'approved';if(c.recv)return'received';if(dUntil(c.dl)<0)return'overdue';return'pending'}
+function renderContent(){
+  const q=document.getElementById('co-search').value.toLowerCase();
+  const st=document.getElementById('co-status').value;
+  const list=content.filter(c=>{
+    if(q&&![c.name,c.handle].some(v=>v.toLowerCase().includes(q)))return false;
+    if(st&&cStatus(c)!==st)return false;
+    return true;
+  });
+  document.getElementById('co-count').textContent=list.length+' creator'+(list.length!==1?'s':'');
+  if(!list.length){document.getElementById('co-tbody').innerHTML=`<tr><td colspan="8"><div class="empty">No content records match</div></td></tr>`;return}
+  document.getElementById('co-tbody').innerHTML=list.map(c=>{
+    const d=dUntil(c.dl),nr=dSince(c.lr)>=5&&!c.recv;
+    const overdue=!c.post&&d!==null&&d<0,urgent=!c.post&&d!==null&&d<=2&&!overdue;
+    const rc=(overdue||urgent)?'red-row':nr?'yellow-row':'';
+    const dStr=d===null?'—':overdue?`<span style="color:var(--red);font-weight:600">${Math.abs(d)}d overdue</span>`:urgent?`<span style="color:var(--red);font-weight:600">${d}d</span>`:c.post?`<span class="muted-td">Posted</span>`:`${d}d`;
+    const urg=(overdue||urgent)?'<span class="ured">●</span>':nr?'<span class="uyellow">⚠</span>':'<span class="udash">—</span>';
+    return`<tr class="${rc}" onclick="toggleDetail('ct${c.id}')">
+      <td class="bold">${esc(c.name)}</td>
+      <td class="muted-td">${esc(c.handle)}</td>
+      <td class="muted-td">${fDate(c.dl)}</td>
+      <td>${boolBdg(c.recv)}</td>
+      <td>${boolBdg(c.appr)}</td>
+      <td>${boolBdg(c.post)}</td>
+      <td>${dStr}</td>
+      <td>${urg}</td>
+    </tr>
+    <tr id="d-ct${c.id}" style="display:none" class="detail-row"><td colspan="8">
+      <div class="detail-inner">
+        <div><div class="df-label">Creator</div><div class="df-val bold">${esc(c.name)}</div></div>
+        <div><div class="df-label">Handle</div><div class="df-val">${esc(c.handle)}</div></div>
+        <div><div class="df-label">Deadline</div><div class="df-val">${fDate(c.dl)}</div></div>
+        <div><div class="df-label">Received</div><div class="df-val">${boolBdg(c.recv)}</div></div>
+        <div><div class="df-label">Approved</div><div class="df-val">${boolBdg(c.appr)}</div></div>
+        <div><div class="df-label">Posted</div><div class="df-val">${boolBdg(c.post)}</div></div>
+        <div><div class="df-label">Last Response</div><div class="df-val">${fDate(c.lr)} <span class="muted-td">(${dSince(c.lr)}d ago)</span></div></div>
+        <div><div class="df-label">Stage</div><div class="df-val">${cStatus(c).charAt(0).toUpperCase()+cStatus(c).slice(1)}</div></div>
+      </div>
+      <div class="detail-actions">
+        <button class="btn-edit-row" onclick="event.stopPropagation();openModal('content','edit',${c.id})">Edit</button>
+        <button class="btn-del-row" onclick="event.stopPropagation();deleteRecord('content',${c.id})">Delete</button>
+      </div>
+    </td></tr>`;
+  }).join('');
+}
+
+// ── MODAL SYSTEM ──────────────────────────────────────────────────────────
+const FIELDS={
+  creators:[
+    {k:'name', l:'Creator Name', t:'text', span2:true},
+    {k:'handle', l:'Instagram Handle', t:'text'},
+    {k:'followers', l:'Followers', t:'number'},
+    {k:'country', l:'Country', t:'select', opts:['US','India','UK','UAE','Canada','Australia']},
+    {k:'model', l:'Shoe Model', t:'select', opts:['Baaz','Karwaan','Dvaita','Kulfi','GL002','GL003']},
+    {k:'size', l:'Shoe Size', t:'select', opts:['7','7.5','8','8.5','9','9.5','10','10.5','11','11.5','12']},
+    {k:'lc', l:'Last Contacted', t:'date'},
+    {k:'notes', l:'Notes', t:'textarea', span2:true},
+  ],
+  shipments:[
+    {k:'creatorName', l:'Creator Name', t:'text', span2:true},
+    {k:'shoeModel', l:'Shoe Model', t:'select', opts:['Baaz','Karwaan','Dvaita','Kulfi','GL002','GL003']},
+    {k:'size', l:'Size', t:'text'},
+    {k:'dispatched', l:'Dispatch Status', t:'select', opts:['Yes','No','Pending']},
+    {k:'dispDate', l:'Dispatch Date', t:'date'},
+    {k:'trackNum', l:'Tracking Number', t:'text'},
+    {k:'trackShared', l:'Tracking Shared', t:'select', opts:['true','false'], bool:true},
+    {k:'delivStatus', l:'Delivery Status', t:'select', opts:['Delivered','In Transit','Out for Delivery','Pending','Lost']},
+  ],
+  payments:[
+    {k:'name', l:'Recipient Name', t:'text', span2:true},
+    {k:'type', l:'Type', t:'select', opts:['Creator','Logistics','Agency']},
+    {k:'amount', l:'Amount (INR)', t:'number'},
+    {k:'status', l:'Status', t:'select', opts:['Paid','Pending','Overdue']},
+    {k:'due', l:'Due Date', t:'date', span2:false},
+  ],
+  content:[
+    {k:'name', l:'Creator Name', t:'text'},
+    {k:'handle', l:'Instagram Handle', t:'text'},
+    {k:'dl', l:'Content Deadline', t:'date'},
+    {k:'lr', l:'Last Response Date', t:'date'},
+    {k:'recv', l:'Content Received', t:'select', opts:['true','false'], bool:true},
+    {k:'appr', l:'Content Approved', t:'select', opts:['true','false'], bool:true},
+    {k:'post', l:'Posted', t:'select', opts:['true','false'], bool:true},
+  ],
+};
+
+const ARRS={creators:()=>creators,shipments:()=>shipments,payments:()=>payments,content:()=>content};
+
+let _modal={tab:null,mode:null,id:null};
+// _flow holds the carried creator identity while guiding a new entry across all four tabs
+let _flow=null;
+const FLOW_ORDER=['creators','shipments','payments','content'];
+const FLOW_NAME={creators:'Creator',shipments:'Shipment',payments:'Payment',content:'Content'};
+
+// Public entry used by standalone "+ Add" / Edit buttons — never part of a guided flow
+function openModal(tab,mode,id){_flow=null;_openModal(tab,mode,id,null)}
+
+// Start the guided flow from the Creators tab: Creator → Shipment → Payment → Content
+function startFlow(){_flow={name:'',handle:''};activateTab('creators');_openModal('creators','add',null,null)}
+
+// Prefill the carried creator identity into the next tab's relevant field
+function flowPrefill(tab){
+  if(!_flow)return null;
+  if(tab==='shipments')return{creatorName:_flow.name};
+  if(tab==='payments')return{name:_flow.name,type:'Creator'};
+  if(tab==='content')return{name:_flow.name,handle:_flow.handle};
+  return null;
+}
+
+function activateTab(tab){
+  document.querySelectorAll('.tab-btn').forEach(x=>x.classList.toggle('active',x.dataset.tab===tab));
+  document.querySelectorAll('.tab-pane').forEach(x=>x.classList.toggle('active',x.id==='pane-'+tab));
+}
+
+function _openModal(tab,mode,id,prefill){
+  _modal={tab,mode,id};
+  const titles={creators:'Creator',shipments:'Shipment',payments:'Payment',content:'Content Record'};
+  document.getElementById('modal-title').textContent=(mode==='add'?'Add ':'Edit ')+titles[tab];
+  const rec=mode==='edit'?ARRS[tab]().find(r=>r.id===id):null;
+  const fields=FIELDS[tab];
+  document.getElementById('modal-grid').innerHTML=fields.map(f=>{
+    const raw=rec?rec[f.k]:(prefill&&prefill[f.k]!==undefined?prefill[f.k]:'');
+    const val=raw===undefined||raw===null?'':raw;
+    const valStr=String(val);
+    let input;
+    if(f.t==='select'){
+      const opts=f.opts.map(o=>{
+        const disp=o==='true'?'Yes':o==='false'?'No':o;
+        return`<option value="${o}"${o===valStr?' selected':''}>${disp}</option>`;
+      }).join('');
+      input=`<select class="form-select" name="${f.k}">${opts}</select>`;
+    } else if(f.t==='textarea'){
+      input=`<textarea class="form-textarea" name="${f.k}">${esc(valStr)}</textarea>`;
+    } else {
+      input=`<input class="form-input" type="${f.t}" name="${f.k}" value="${esc(valStr)}">`;
+    }
+    return`<div class="${f.span2?'span2':''}"><label class="form-label">${f.l}</label>${input}</div>`;
+  }).join('');
+  renderModalActions();
+  document.getElementById('modal-overlay').classList.add('open');
+}
+
+function renderModalActions(){
+  const el=document.getElementById('modal-actions');
+  if(_flow){
+    const idx=FLOW_ORDER.indexOf(_modal.tab);
+    const nextTab=FLOW_ORDER[idx+1];
+    const saveLabel=nextTab?`Save &amp; Add ${FLOW_NAME[nextTab]} →`:'Save &amp; Finish';
+    const skipLabel=nextTab?'Skip step':'Finish';
+    el.innerHTML=`<div class="flow-step">New entry · step ${idx+1} of 4 · ${FLOW_NAME[_modal.tab]}</div>`+
+      `<button class="btn-cancel" onclick="flowSkip()">${skipLabel}</button>`+
+      `<button class="btn-save" onclick="saveModal()">${saveLabel}</button>`;
+  } else {
+    el.innerHTML=`<button class="btn-cancel" onclick="closeModal()">Cancel</button>`+
+      `<button class="btn-save" onclick="saveModal()">Save</button>`;
+  }
+}
+
+function closeModal(){_flow=null;document.getElementById('modal-overlay').classList.remove('open')}
+
+// Move to the next tab in the guided flow (or end it). Does not save.
+function advanceFlow(){
+  const idx=FLOW_ORDER.indexOf(_modal.tab);
+  const nextTab=FLOW_ORDER[idx+1];
+  if(!nextTab){_flow=null;document.getElementById('modal-overlay').classList.remove('open');return}
+  activateTab(nextTab);
+  _openModal(nextTab,'add',null,flowPrefill(nextTab));
+}
+
+function flowSkip(){advanceFlow()}
+
+function saveModal(){
+  const grid=document.getElementById('modal-grid');
+  const inputs=grid.querySelectorAll('[name]');
+  const data={};
+  const fields=FIELDS[_modal.tab];
+  inputs.forEach(inp=>{
+    const fDef=fields.find(f=>f.k===inp.name);
+    let val=inp.value;
+    if(fDef&&fDef.bool) val=(val==='true');
+    else if(inp.type==='number'&&val!=='') val=Number(val);
+    data[inp.name]=val;
+  });
+  const arr=ARRS[_modal.tab]();
+  if(_modal.mode==='edit'){
+    const idx=arr.findIndex(r=>r.id===_modal.id);
+    if(idx!==-1) Object.assign(arr[idx],data);
+  } else {
+    const newId=arr.length?Math.max(...arr.map(r=>r.id))+1:1;
+    arr.push({id:newId,...data});
+  }
+  renderAll();
+  updateCharts();
+  if(_flow){
+    // carry creator identity forward to the next step of the flow
+    _flow.name=data.name||data.creatorName||_flow.name;
+    _flow.handle=data.handle||_flow.handle;
+    advanceFlow();
+  } else {
+    closeModal();
+  }
+}
+
+function deleteRecord(tab,id){
+  if(!confirm('Delete this record?'))return;
+  const arr=ARRS[tab]();
+  const idx=arr.findIndex(r=>r.id===id);
+  if(idx!==-1) arr.splice(idx,1);
+  renderAll();
+  updateCharts();
+}
+
+// ── RENDER ALL ────────────────────────────────────────────────────────────
+function renderAll(){renderCreators();renderShipments();renderPayments();renderContent()}
+
+// ── INIT ──────────────────────────────────────────────────────────────────
+updateCharts();
+renderAll();
+</script>
+</body>
+</html>
