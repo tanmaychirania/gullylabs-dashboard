@@ -491,7 +491,7 @@ let content=[
 function donut(segs, uid, sz=82, sw=15){
   const cx=sz/2,cy=sz/2,r=(sz-sw)/2;
   const total=segs.reduce((s,x)=>s+x.v,0);
-  const center=`<div class="donut-center" id="${uid}-c"><span class="dv" id="${uid}-v">${total}</span><span class="dl" id="${uid}-l">TOTAL</span></div>`;
+  const center=`<div class="donut-center" id="${uid}-c"><span class="dv" id="${uid}-v"></span><span class="dl" id="${uid}-l"></span></div>`;
   if(!total) return `<div class="donut-wrap" style="width:${sz}px;height:${sz}px"><svg id="${uid}" data-total="0" width="${sz}" height="${sz}" viewBox="0 0 ${sz} ${sz}" style="overflow:visible"><circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#e8e8e4" stroke-width="${sw}"/></svg>${center}</div>`;
   let paths='',angle=-Math.PI/2;
   const nAct=segs.filter(s=>s.v>0).length;
@@ -517,9 +517,9 @@ function segHover(uid,label,val,color){
   if(l){l.textContent=String(label).toUpperCase()}
 }
 function segOut(uid){
-  const svg=document.getElementById(uid),v=document.getElementById(uid+'-v'),l=document.getElementById(uid+'-l');
-  if(v){v.textContent=svg?svg.dataset.total:'';v.style.color='#111'}
-  if(l){l.textContent='TOTAL'}
+  const v=document.getElementById(uid+'-v'),l=document.getElementById(uid+'-l');
+  if(v){v.textContent='';v.style.color='#111'}
+  if(l){l.textContent=''}
 }
 
 function chartCard(id, title, segs){
